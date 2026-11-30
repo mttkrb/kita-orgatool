@@ -120,6 +120,14 @@ an. Reine Ansicht in `orga.html`, die Elternseiten lesen es nicht. Aus ist nur e
 (Ausschalten leert oder wird verweigert, Inhalt schaltet wieder ein). Zuklappen merkt sich das
 Gerät unter `localStorage` `kita-orga-zu`.
 
+Gleichzeitig bearbeiten: Speichern im Editor schickt die ganze Zeile von `events` und
+`planning` (wer zuletzt speichert, gewinnt). `orga.html` merkt sich deshalb beim Öffnen den
+Stand aus der Datenbank (`standBeimOeffnen`) und vergleicht vor dem Speichern
+(`fremdGeaendert()`); bei Abweichung fragt es nach. „Bearbeiten“ und Sprünge aus den To-dos
+laden die Veranstaltung frisch (`frischeVeranstaltung`). Der Haken in den To-dos lädt die
+Planung frisch und ändert nur den einen Punkt. Neue Schreibpfade auf `events` oder
+`planning` brauchen dieselbe Vorsicht.
+
 Höchstzahl: `people.limit` in `events` und `templates` (ohne Migration, liegt im vorhandenen
 JSON) begrenzt Erwachsene und Kinder zusammen. `freiePlaetze(ev, liste)` aus `common.js` rechnet
 ohne Absagen. Die Zahl freier Plätze zeigen die Elternseiten nur mit `visibility.totals`,
