@@ -1140,6 +1140,12 @@ const db = {
     if(!live) return demoEvents.map(e=>({...e}));
     return req("events?select=*&order=created_at.desc", { headers: head() });
   },
+  // Eine Veranstaltung frisch aus der Datenbank, etwa vor dem Speichern
+  async getEvent(id){
+    if(!live){ const e = demoEvents.find(x=>x.id===id); return e ? JSON.parse(JSON.stringify(e)) : null; }
+    const rows = await req("events?select=*&id=eq."+id, { headers: head() });
+    return rows && rows[0] || null;
+  },
   // Nur die Aufgaben einer Veranstaltung setzen, etwa beim Verschieben einer Aufgabe
   async setTasks(id, tasks){
     if(!live){ const e = demoEvents.find(x=>x.id===id); if(e) e.tasks = tasks; return; }
@@ -1911,9 +1917,10 @@ async function renderCockpit(){
     h.onchange = async () => {
       const o = offen[+h.dataset.i];
       h.disabled = true;
-      const plan = plaene.find(p=>p.event_id === o.e.id) || {checklist:[], review:{}};
-      const liste = (plan.checklist||[]).map(c=>c.id === o.c.id ? {...c, done:true} : c);
       try{
+        // Frisch laden: Die To-do-Liste kann älter sein als Änderungen im Editor
+        const plan = await db.getPlanning(o.e.id);
+        const liste = (plan.checklist||[]).map(c=>c.id === o.c.id ? {...c, done:true} : c);
         await db.savePlanning(o.e.id, { checklist: liste, review: plan.review || {} });
         await renderCockpit();
       }catch(err){
@@ -1936,7 +1943,7 @@ function anDenAnfang(el, abstand){
 
 async function springeZu(ev, ziel){
   aktiverTab = "todos";
-  await openEditor(ev);
+  await openEditor(await frischeVeranstaltung(ev));
   if(ziel.typ === "vorschlag") await renderVorschlaege();
   if(ziel.typ === "rueckblick"){
     const feld = $("review-cats").closest("fieldset");
@@ -2101,7 +2108,7 @@ function loeschDialog({ titel, was, name, optionen = true }){
 async function handleCard(act, id){
   aktiverTab = "events";
   const ev = events.find(e=>e.id===id);
-  if(act==="edit")    return openEditor(ev);
+  if(act==="edit")    return openEditor(await frischeVeranstaltung(ev));
   if(act==="signups") return openSignups(ev);
   if(act==="copy"){
     await kopieren(publicLink(ev.slug), () => alert("Anmeldelink kopiert."));
@@ -3359,9 +3366,55 @@ function internAnzeigen(){
 }
 $("e-intern").addEventListener("change", internAnzeigen);
 
+/* ---------- Gleichzeitig bearbeiten ----------
+   Speichern schickt die ganze Veranstaltung und die ganze Planung. Hat jemand anderes
+   seit dem Öffnen gespeichert, würde das seine Änderungen still überschreiben. Deshalb
+   merkt sich der Editor den Stand beim Öffnen und vergleicht ihn vor dem Speichern mit
+   dem Stand in der Datenbank. */
+let standBeimOeffnen = null;   // { event: {...}, planning: {...} } wie aus der Datenbank
+const stabil = v => Array.isArray(v) ? "[" + v.map(stabil).join(",") + "]"
+  : v && typeof v === "object"
+  ? "{" + Object.keys(v).sort().map(k => JSON.stringify(k) + ":" + stabil(v[k])).join(",") + "}"
+  : JSON.stringify(v === undefined ? null : v);
+const PLAN_TEILE = ["checklist", "shopping", "review"];
+const planStand = p => Object.fromEntries(PLAN_TEILE.map(k => [k, (p || {})[k] ||
+  (k === "review" ? {} : [])]));
+const STAND_NAMEN = { categories:"Mitbringsel-Kategorien", tasks:"Aufgaben", fields:"Zusätzliche Fragen",
+  payment:"Kosten", people:"Personengruppen und Plätze", visibility:"Sichtbarkeit", blocks:"Blöcke",
+  checklist:"Checkliste", shopping:"Einkaufsliste", review:"Rückblick, Entscheidungen oder Spenden" };
+
+// Die Liste kann alt sein, etwa wenn der Tab schon länger offen ist: vor dem Bearbeiten frisch laden
+async function frischeVeranstaltung(ev){
+  try{ return (ev && ev.id && await db.getEvent(ev.id)) || ev; }catch(e){ return ev; }
+}
+
+async function standMerken(){
+  if(!current || !current.id){ standBeimOeffnen = null; return; }
+  const [event, plan] = await Promise.all([db.getEvent(current.id), db.getPlanning(current.id)]);
+  standBeimOeffnen = event ? { event, planning: planStand(plan) } : null;
+}
+
+// Was andere seit dem Öffnen geändert haben, als Liste lesbarer Namen. Leer = alles gut.
+async function fremdGeaendert(){
+  if(!standBeimOeffnen || !current || !current.id) return [];
+  const [event, plan] = await Promise.all([db.getEvent(current.id), db.getPlanning(current.id)]);
+  if(!event) return [];
+  const namen = new Set();
+  const alt = standBeimOeffnen.event;
+  new Set([...Object.keys(alt), ...Object.keys(event)]).forEach(k => {
+    if(stabil(alt[k]) !== stabil(event[k])) namen.add(STAND_NAMEN[k] || "Eckdaten");
+  });
+  const neuPlan = planStand(plan);
+  PLAN_TEILE.forEach(k => {
+    if(stabil(standBeimOeffnen.planning[k]) !== stabil(neuPlan[k])) namen.add(STAND_NAMEN[k]);
+  });
+  return [...namen];
+}
+
 async function openEditor(ev, opts){
   opts = opts || {};
   verschoben = [];
+  standBeimOeffnen = null;
   current = ev ? {...ev} : {
     title:"", slug:"", event_date:"", event_time:"", place:"", intro:"",
     retention_note:"",
@@ -3440,6 +3493,10 @@ async function openEditor(ev, opts){
 
   planning = opts.checklist ? {checklist:opts.checklist, review:{}, shopping:opts.shopping || []}
                             : await db.getPlanning(current.id);
+  if(current.id){
+    try{ const e = await db.getEvent(current.id);
+         standBeimOeffnen = e ? { event: e, planning: planStand(planning) } : null; }catch(e){}
+  }
   $("einkauf").innerHTML = "";
   (planning.shopping||[]).forEach(p=>$("einkauf").appendChild(kaufRow(p)));
   $("spenden").innerHTML = "";
@@ -4016,6 +4073,17 @@ $("save").onclick = async () => {
   }
   $("save").disabled = true;
   try{
+    let fremd = [];
+    try{ fremd = await fremdGeaendert(); }catch(e){}
+    if(fremd.length && !confirm("Jemand anderes hat diese Veranstaltung gespeichert, seit du sie " +
+        "geöffnet hast. Geändert: " + fremd.join(", ") + ".\n\n" +
+        "OK: deinen Stand trotzdem speichern. Die anderen Änderungen gehen dann verloren.\n" +
+        "Abbrechen: nichts speichern.")){
+      msg($("edit-msg"), "Nicht gespeichert. Inzwischen geändert: " + fremd.join(", ") + ". " +
+        "Merk dir deine Änderung, geh mit Fertig ohne Speichern zurück, öffne die Veranstaltung " +
+        "neu und trag sie dort noch einmal ein.", true);
+      return;
+    }
     const ohneAbfrage = !ev.categories.length && !ev.tasks.length && !ev.fields.length;
     const gesperrt = !ev.signup_released && !ohneAbfrage;
     const saved = await db.saveEvent(ev);
@@ -4043,6 +4111,7 @@ $("save").onclick = async () => {
       }
     }
     events = await db.listEvents();
+    try{ await standMerken(); }catch(e){}
     clearDirty();
     const offen = planning.checklist.filter(c=>!c.done).length;
     msg($("edit-msg"), "Gespeichert. " + (offen ? offen + (offen === 1 ? " Punkt" : " Punkte") + " auf der Checkliste noch offen. " : "") +

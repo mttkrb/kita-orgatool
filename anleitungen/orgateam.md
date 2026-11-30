@@ -310,6 +310,16 @@ Der Editor ist eine lange Seite mit Abschnitten. Unten klebt eine Leiste mit die
 | „Anmeldelink kopieren“ | Kopiert den Link für alle Eltern. |
 | „Meldelink kopieren“ | Kopiert den Link für Leitung, Vorstand und Teamleitungen. Erst nach dem ersten Speichern. |
 
+**Mehrere Leute an derselben Veranstaltung:** „Speichern“ schickt immer die ganze
+Veranstaltung samt Planung. Hat jemand anderes sie gespeichert, seit du den Editor geöffnet
+hast, fragt die Seite vorher: „Jemand anderes hat diese Veranstaltung gespeichert, seit du sie
+geöffnet hast. Geändert: Mitbringsel-Kategorien, Checkliste.“ Mit „OK“ speicherst du trotzdem,
+die Änderungen der anderen gehen dann verloren. Mit „Abbrechen“ wird nichts gespeichert. Dann
+merkst du dir deine Änderung, gehst mit „Fertig, zur Übersicht“ ohne Speichern zurück, öffnest
+die Veranstaltung neu und trägst sie dort noch einmal ein. Am einfachsten: Pro Veranstaltung
+arbeitet nur eine Person zur Zeit im Editor, und niemand lässt ihn über Stunden offen.
+„Bearbeiten“ lädt die Veranstaltung immer frisch aus der Datenbank.
+
 Hast du etwas geändert und nicht gespeichert, fragt die Seite beim Verlassen nach
 („Ungespeicherte Änderungen gehen verloren. Trotzdem zurück?“). Auch beim Schließen des Tabs
 warnt der Browser.
@@ -1335,6 +1345,7 @@ mehr brauchst. Für Fotos zu Aufgaben gilt: keine Kinder darauf.
 | Ein Checklistenpunkt steht nicht in den To-dos. | Vorlauf ist „kein fester Termin“, die Veranstaltung hat kein Datum, ist archiviert oder vorbei, oder der Punkt ist mehr als zwei Wochen entfernt. |
 | Der Knopf „Zielwerte aus dem Rückblick übernehmen“ fehlt. | Die Veranstaltung ist nicht aus einer Vorlage, oder beim letzten Mal wurde keine Kategorie bewertet, oder die Ziele stimmen schon. |
 | „Angemeldet waren“ zeigt 0. | Die Löschfrist ist abgelaufen, die Anmeldungen sind weg. Die Zusammenfassung steht beim nächsten Mal unter „Aus den letzten Malen“. Künftig den Rückblick vor Ablauf der Frist ausfüllen. |
+| Gespeichert, später war der alte Stand wieder da. | Jemand anderes hatte die Veranstaltung noch im alten Stand offen und danach gespeichert. Seit dieser Version fragt die Seite in dem Fall vorher nach. Was überschrieben wurde, lässt sich nur aus dem Backup holen. |
 | Eine Zeile aus Versehen entfernt. | 30 Sekunden lang „Rückgängig“. Danach: Editor ohne Speichern verlassen, dann ist der alte Stand noch da. |
 | Bei Aufgaben in der Vorlage fehlt das Feld „Fotos“. | Vorlagen speichern keine Fotos. Fotos in der Veranstaltung hinzufügen. |
 | Gemeldete Aufgabe übernommen, aber sie steht wieder bei den Meldungen. | Nach „Übernehmen“ nicht gespeichert. Noch einmal übernehmen und „Speichern“. |
