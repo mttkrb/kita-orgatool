@@ -4276,6 +4276,7 @@ $("ah-neu").onclick = async () => {
 async function openSignups(ev){
   current = ev;
   nurOffen = false;
+  signupsStand = null;   // Stand gehört zur vorigen Veranstaltung
   $("su-title").textContent = "Anmeldungen — " + ev.title;
   $("manual-form").classList.add("hidden");
   editingSignup = null;
@@ -4327,24 +4328,45 @@ $("nur-offen").onclick = () => { nurOffen = !nurOffen; loadSignups(); };
 
 // Erlassene Anmeldungen bekommen erlassen = true; kosten() rechnet sie dann mit 0.
 // Ohne Tabelle (Migration 29 fehlt) bleibt alles, wie es war.
-async function erlasseMarkieren(liste){
+async function erlasseMarkieren(liste, streng){
   let ids = new Set();
-  try{ ids = new Set((await db.waivers(liste.map(s=>s.id))).map(x=>x.signup_id)); }catch(e){}
+  try{ ids = new Set((await db.waivers(liste.map(s=>s.id))).map(x=>x.signup_id)); }catch(e){ if(streng) throw e; }
   liste.forEach(s=>{ s.erlassen = ids.has(s.id); });
 }
 
-async function loadSignups(){
-  try{ signups = await db.listSignups(current.slug); }
-  catch(err){ $("su-table").innerHTML = '<div class="msg bad">'+esc(err.message)+'</div>'; return; }
-  await erlasseMarkieren(signups);
-  zahlungen = {};
-  if(kostetEtwas(current)){
-    try{ (await db.payments(signups.map(s=>s.id))).forEach(x=>{ zahlungen[x.signup_id] = x; }); }catch(e){}
+// Uhrzeit des letzten vollständigen Ladens, null wenn die Liste gerade nichts zeigt
+let signupsStand = null;
+const uhrzeit = () => new Date().toLocaleTimeString("de-DE", { hour:"2-digit", minute:"2-digit" });
+
+// auffrischen: Die Liste steht schon da. Scheitert dann ein Teil der Abfragen, etwa im
+// wackligen Handynetz am Eingang, bleibt die alte Liste stehen, statt zu verschwinden
+// oder ohne Zahlungen und Check-ins neu gezeichnet zu werden.
+async function loadSignups(auffrischen){
+  const streng = !!(auffrischen && signupsStand);
+  let liste, zNeu = {}, aNeu = {};
+  try{
+    liste = await db.listSignups(current.slug);
+    await erlasseMarkieren(liste, streng);
+    if(kostetEtwas(current)){
+      try{ (await db.payments(liste.map(s=>s.id))).forEach(x=>{ zNeu[x.signup_id] = x; }); }
+      catch(e){ if(streng) throw e; }
+    }
+    if(current.checkin){
+      try{ (await db.attendance(liste.map(s=>s.id))).forEach(x=>{ aNeu[x.signup_id] = x; }); }
+      catch(e){ if(streng) throw e; }
+    }
+  }catch(err){
+    if(streng){
+      $("su-stand").textContent = "Konnte um " + uhrzeit() + " Uhr nicht neu laden. Die Liste zeigt den Stand von " +
+        signupsStand + " Uhr, der nächste Versuch kommt von selbst.";
+      return;
+    }
+    signupsStand = null;
+    $("su-stand").textContent = "";
+    $("su-table").innerHTML = '<div class="msg bad">'+esc(err.message)+'</div>';
+    return;
   }
-  anwesend = {};
-  if(current.checkin){
-    try{ (await db.attendance(signups.map(s=>s.id))).forEach(x=>{ anwesend[x.signup_id] = x; }); }catch(e){}
-  }
+  signups = liste; zahlungen = zNeu; anwesend = aNeu;
   const daZahl = Object.keys(anwesend).filter(id=>signups.some(s=>s.id === id)).length;
   const stundenSumme = signups.reduce((a,s)=>a + (stunden(anwesend[s.id]) || 0), 0);
   const kostet = kostetEtwas(current);
@@ -4463,7 +4485,8 @@ async function loadSignups(){
       await db.deleteSignup(b.dataset.del); await loadSignups();
     };
   });
-  $("su-stand").textContent = "Stand " + new Date().toLocaleTimeString("de-DE", { hour:"2-digit", minute:"2-digit" }) +
+  signupsStand = uhrzeit();
+  $("su-stand").textContent = "Stand " + signupsStand +
     " Uhr. Die Liste lädt sich alle 30 Sekunden und beim Zurückkommen in den Tab neu.";
 }
 $("reload").onclick = () => signupsAuffrischen(true);
@@ -4471,18 +4494,20 @@ $("reload").onclick = () => signupsAuffrischen(true);
 /* Am Eingang ist die Liste auf mehreren Handys offen. Damit Absagen und Check-ins der
    anderen überall ankommen, lädt sie alle 30 Sekunden neu und sofort, wenn der Tab
    wieder in den Vordergrund kommt (Handy entsperrt). Nicht, während jemand etwas
-   einträgt: offenes Formular, Dienstplan-Ansicht oder ein Eingabefeld in der Liste. */
+   einträgt: offenes Formular, Dienstplan-Ansicht oder ein Eingabefeld in der Liste.
+   Im Hintergrund auch nicht; beim Zurückkommen lädt visibilitychange ohnehin sofort. */
 let signupsLaedt = false;
 async function signupsAuffrischen(vonHand){
   if($("view-signups").classList.contains("hidden") || signupsLaedt) return;
   if(!vonHand){
+    if(document.hidden) return;
     if(!$("manual-form").classList.contains("hidden")) return;
     if(!$("dienstplan-ansicht").classList.contains("hidden")) return;
     const f = document.activeElement;
     if(f && $("su-table").contains(f) && f.matches("input:not([type=checkbox]), select, textarea")) return;
   }
   signupsLaedt = true;
-  try{ await loadSignups(); }finally{ signupsLaedt = false; }
+  try{ await loadSignups(true); }finally{ signupsLaedt = false; }
 }
 setInterval(() => signupsAuffrischen(false), 30000);
 document.addEventListener("visibilitychange", () => { if(!document.hidden) signupsAuffrischen(false); });

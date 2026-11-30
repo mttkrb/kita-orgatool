@@ -64,3 +64,70 @@ test("Kein Neuladen in einer anderen Ansicht", async () => {
     assert.deepEqual(s.fehler, []);
   }finally{ s.schliessen(); }
 });
+
+test("Im Hintergrund kein Neuladen", async () => {
+  const { s, w, $ } = await liste();
+  try{
+    Object.defineProperty(w.document, "hidden", { configurable:true, get:() => true });
+    await w.eval("signupsAuffrischen(false)");
+    assert.ok(!abgemeldet($), "Tab im Hintergrund: nichts geladen");
+    // Zurück im Vordergrund lädt es sofort
+    Object.defineProperty(w.document, "hidden", { configurable:true, get:() => false });
+    w.document.dispatchEvent(new w.Event("visibilitychange"));
+    await warte(() => abgemeldet($), "Absage sichtbar");
+    assert.deepEqual(s.fehler, []);
+  }finally{ s.schliessen(); }
+});
+
+test("Netzfehler beim Neuladen: alte Liste bleibt stehen", async () => {
+  const { s, w, $ } = await liste();
+  try{
+    const vorher = $("su-table").innerHTML;
+    const stand = $("su-stand").textContent.match(/^Stand (\d\d:\d\d)/)[1];
+    w.eval(`window._echt = db.listSignups; db.listSignups = async () => { throw new Error("Failed to fetch"); }`);
+    await w.eval("signupsAuffrischen(false)");
+    assert.equal($("su-table").innerHTML, vorher, "Liste unverändert");
+    assert.match($("su-stand").textContent,
+      new RegExp("^Konnte um \\d\\d:\\d\\d Uhr nicht neu laden\\. Die Liste zeigt den Stand von " + stand + " Uhr"));
+    // Auch von Hand bleibt die Liste stehen
+    $("reload").click();
+    await warte(() => !w.eval("signupsLaedt"), "von Hand fertig");
+    assert.equal($("su-table").innerHTML, vorher);
+    // Wieder Netz: Absage kommt an, Hinweis wieder normal
+    w.eval(`db.listSignups = window._echt`);
+    await w.eval("signupsAuffrischen(false)");
+    assert.ok(abgemeldet($));
+    assert.match($("su-stand").textContent, /^Stand \d\d:\d\d Uhr\. Die Liste lädt sich/);
+    assert.deepEqual(s.fehler, []);
+  }finally{ s.schliessen(); }
+});
+
+test("Scheitert nur ein Teil, etwa die Zahlungen, bleibt die alte Liste stehen", async () => {
+  const { s, w, $ } = await liste();
+  try{
+    const vorher = $("su-table").innerHTML;
+    w.eval(`db.payments = async () => { throw new Error("Failed to fetch"); };
+            db.attendance = async () => { throw new Error("Failed to fetch"); };
+            db.waivers = async () => { throw new Error("Failed to fetch"); };
+            current.payment = { adults:3 }; current.checkin = true;`);
+    await w.eval("signupsAuffrischen(false)");
+    assert.equal($("su-table").innerHTML, vorher, "nicht ohne Zahlungen neu gezeichnet");
+    assert.match($("su-stand").textContent, /^Konnte um/);
+    assert.deepEqual(s.fehler, []);
+  }finally{ s.schliessen(); }
+});
+
+test("Erstes Laden scheitert: Fehlermeldung statt leerer Liste", async () => {
+  const s = ladeSeite("orga.html");
+  const w = s.window, $ = id => w.document.getElementById(id);
+  try{
+    await s.geladen;
+    $("key").value = "demo"; $("login").click();
+    await warte(() => !$("view-list").classList.contains("hidden"), "Übersicht");
+    w.eval(`db.listSignups = async () => { throw new Error("Failed to fetch"); }`);
+    await w.eval(`openSignups(events.find(e => e.id === "e-neu"))`);
+    assert.match($("su-table").textContent, /Failed to fetch/);
+    assert.equal($("su-stand").textContent, "");
+    assert.deepEqual(s.fehler, []);
+  }finally{ s.schliessen(); }
+});
