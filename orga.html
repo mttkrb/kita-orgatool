@@ -905,6 +905,7 @@ create policy "eigene loeschen" on signups for delete to anon
       <button class="ghost hidden" id="nur-offen" aria-pressed="false">Nur offene Zahlungen</button>
       <button class="ghost hidden" id="dienstplan">Dienstplan drucken</button>
     </div>
+    <p class="hint" id="su-stand" aria-live="off" style="margin:8px 0 0"></p>
 
     <div id="manual-form" class="card hidden" style="margin-top:14px">
       <h3 id="manual-title">Anmeldung eintragen</h3>
@@ -4462,8 +4463,29 @@ async function loadSignups(){
       await db.deleteSignup(b.dataset.del); await loadSignups();
     };
   });
+  $("su-stand").textContent = "Stand " + new Date().toLocaleTimeString("de-DE", { hour:"2-digit", minute:"2-digit" }) +
+    " Uhr. Die Liste lädt sich alle 30 Sekunden und beim Zurückkommen in den Tab neu.";
 }
-$("reload").onclick = loadSignups;
+$("reload").onclick = () => signupsAuffrischen(true);
+
+/* Am Eingang ist die Liste auf mehreren Handys offen. Damit Absagen und Check-ins der
+   anderen überall ankommen, lädt sie alle 30 Sekunden neu und sofort, wenn der Tab
+   wieder in den Vordergrund kommt (Handy entsperrt). Nicht, während jemand etwas
+   einträgt: offenes Formular, Dienstplan-Ansicht oder ein Eingabefeld in der Liste. */
+let signupsLaedt = false;
+async function signupsAuffrischen(vonHand){
+  if($("view-signups").classList.contains("hidden") || signupsLaedt) return;
+  if(!vonHand){
+    if(!$("manual-form").classList.contains("hidden")) return;
+    if(!$("dienstplan-ansicht").classList.contains("hidden")) return;
+    const f = document.activeElement;
+    if(f && $("su-table").contains(f) && f.matches("input:not([type=checkbox]), select, textarea")) return;
+  }
+  signupsLaedt = true;
+  try{ await loadSignups(); }finally{ signupsLaedt = false; }
+}
+setInterval(() => signupsAuffrischen(false), 30000);
+document.addEventListener("visibilitychange", () => { if(!document.hidden) signupsAuffrischen(false); });
 
 // Bestellartikel mit Grundmenge: je Antwort auf eine Zahl-Frage eins, dazu die Bestellungen.
 // St. Martin: jedes Kita-Kind bekommt einen Weckmann, Extras werden bestellt. Absagen zählen nicht.

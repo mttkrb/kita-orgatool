@@ -933,7 +933,13 @@ Vorlage). Prüf die Werte gegen die erwartete Personenzahl und speichere dann.
 | --- | --- |
 | „+ Anmeldung eintragen“ | Formular für Zusagen per Zettel oder Anruf |
 | „Als CSV exportieren“ | Tabelle für Excel, siehe unten |
-| „Aktualisieren“ | Liste neu laden |
+| „Aktualisieren“ | Liste sofort neu laden |
+
+Die Liste lädt sich außerdem alle 30 Sekunden von selbst neu und sofort, wenn du den Tab wieder
+öffnest oder das Handy entsperrst. Darunter steht, wann zuletzt: „Stand 14:05 Uhr. Die Liste lädt
+sich alle 30 Sekunden und beim Zurückkommen in den Tab neu.“ So sehen am Eingang alle Handys
+Absagen und Check-ins der anderen. Solange das Formular „Anmeldung eintragen“ offen ist, die
+Druckansicht des Dienstplans läuft oder du gerade Stunden eintippst, wartet sie damit.
 | „Nur offene Zahlungen“ | nur wenn die Veranstaltung etwas kostet; siehe unten. Ein zweiter Tipp („Alle Anmeldungen zeigen“) hebt den Filter auf. |
 
 ### Dienstplan
